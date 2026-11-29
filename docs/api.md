@@ -1,12 +1,6 @@
 # API Reference
 
-For reproducible downstream inference, use `weirdo.load_pretrained_model()` and its
-`score`, `predict_categories`, `manifest`, and `prediction_identity` interface. See the
-[stable integration contract](category-predictor.md#stable-integration-api) for input limits,
-the explicit human-reference policy, and model provenance. Scalar scores are experimental
-category summaries, not immune-response probabilities.
-
-Complete API documentation for WEIRDO.
+For reproducible downstream inference, use `weirdo.load_pretrained_model()` (`score`, `predict_categories`, `manifest`, `prediction_identity`); see the [stable integration contract](category-predictor.md#stable-integration-api). Scalar scores are experimental category summaries, not immune-response probabilities.
 
 ## High-Level API
 
@@ -24,11 +18,7 @@ def predict_categories(
 ) -> pandas.DataFrame
 ```
 
-Probability that each peptide occurs in proteins of each species category, from the bundled
-`swissprot-categories` model by default. Returns one row per peptide with a column per
-category, `pathogen_<combine>`, `self_<combine>` and `foreignness`; `combine` is `'max'`
-(default), `'sum'` or a function that maps an (n_peptides, n_categories_in_group) array to one
-value per peptide. See [Species-category predictor](category-predictor.md).
+Per-category probabilities from the bundled `swissprot-categories` model by default. Returns one row per peptide with category columns, `pathogen_<combine>`, `self_<combine>`, and `foreignness` (`combine`: `'max'`, `'sum'`, or a callable reducing `(n_peptides, n_group)` → `(n_peptides,)`). See [Species-category predictor](category-predictor.md).
 
 ### `weirdo.predict_peptide_content`
 
@@ -44,31 +34,17 @@ def predict_peptide_content(
 ) -> pandas.DataFrame
 ```
 
-Scores each complete 8--15mer with the bundled experimental
-`peptide-content-v1` model. The category columns are independent sigmoid
-probabilities and need not sum to one. The final columns are
-`microbial_like`, `self_like`, and
-`microbial_foreign_like = microbial_like * (1 - self_like)`. See
-[Variable-length peptide content](peptide-content.md). If an exact lookup in a
-pinned host reference is available, `exact_self_hits` marks those rows and
-forces their learned foreignness summary to zero.
-
-With no overrides, `mammal-microbial-content-v1` preserves the original
-numeric default. Pass `human-microbial-content-v1`,
-`mouse-microbial-content-v1`, or `dog-microbial-content-v1` for an explicit
-species-aware policy. The result's `attrs` contain the complete policy
-definition. See [Versioned score policies](score-policies.md).
+Scores complete 8–15mers with the bundled experimental `peptide-content-v1` model (independent sigmoid category heads, plus `microbial_like`, `self_like`, and `microbial_foreign_like = microbial_like * (1 - self_like)`). `exact_self_hits` zeros learned foreignness on exact host hits. Defaults to `mammal-microbial-content-v1`; pass `human-microbial-content-v1`, `mouse-microbial-content-v1`, or `dog-microbial-content-v1` for species-aware policies (recorded in `df.attrs`). See [Variable-length peptide content](peptide-content.md) and [Versioned score policies](score-policies.md).
 
 ### Score-policy API
 
-- `get_score_policy(policy_id)` → Immutable `ScorePolicy`
+- `get_score_policy(policy_id)` → immutable `ScorePolicy`
 - `list_score_policies(model_id=None)` → JSON-compatible policy definitions
-- `apply_score_policy(probabilities, categories, policy, exact_self_hits=None)`
-  → source, self, and scalar score arrays
+- `apply_score_policy(probabilities, categories, policy, exact_self_hits=None)` → source, self, and scalar score arrays
 
 ### `weirdo.list_bundled_models`
 
-- `list_bundled_models()` → Models that ship inside the package (name, path, metadata including their evaluation)
+- `list_bundled_models()` → bundled models (name, path, metadata, evaluation)
 
 ### `weirdo.score_peptide`
 
@@ -83,28 +59,13 @@ def score_peptide(
 ) -> float
 ```
 
-Score a single peptide for foreignness using a trained model.
-
-**Parameters:**
-
-- `peptide`: Peptide sequence to score
-- `model`: Model name (from ModelManager) or an instantiated scorer
-- `model_dir`: Custom model directory when loading by name
-- `preset`: Preset used to construct a scorer (trainable presets need training data)
-- `aggregate`: How to aggregate k-mer probabilities for long peptides
-- `**kwargs`: Additional arguments passed to `create_scorer()`
-
-**Returns:** Foreignness score (higher = more foreign)
-
-**Example:**
+Score a single peptide (higher = more foreign) using a ModelManager model name or scorer instance (`model_dir` for custom directory, `preset` for scorer construction, `aggregate` for k-mer aggregation, `**kwargs` forwarded to `create_scorer()`).
 
 ```python
 from weirdo import load_model, score_peptide
 scorer = load_model('my-mlp')
 score = score_peptide('MTMDKSEL', model=scorer)
 ```
-
----
 
 ### `weirdo.score_peptides`
 
@@ -119,20 +80,7 @@ def score_peptides(
 ) -> np.ndarray
 ```
 
-Score multiple peptides for foreignness using a trained model.
-
-**Parameters:**
-
-- `peptides`: Sequence of peptide strings
-- `model`: Model name (from ModelManager) or an instantiated scorer
-- `model_dir`: Custom model directory when loading by name
-- `preset`: Preset used to construct a scorer (trainable presets need training data)
-- `aggregate`: How to aggregate k-mer probabilities for long peptides
-- `**kwargs`: Additional arguments passed to `create_scorer()`
-
-**Returns:** Array of foreignness scores
-
----
+Batch version of `score_peptide` with the same options; returns an array of foreignness scores.
 
 ### `weirdo.create_scorer`
 
@@ -148,49 +96,33 @@ def create_scorer(
 ) -> BaseScorer
 ```
 
-Create a scorer from a preset configuration.
-
-**Parameters:**
-
-- `preset`: Preset name ('default', 'fast')
-- `cache`: Whether to cache the scorer instance
-- `auto_download`: If True, automatically download data if not present
-- `train_data`: Training peptides for trainable scorers
-- `train_labels`: Training labels for trainable scorers
-- `target_categories`: Category names for multi-label training
-- `**overrides`: Override specific config parameters
-
-**Returns:** Configured scorer (trainable scorers are untrained unless training data is provided)
-
----
+Build a scorer from a preset (`'default'`, `'fast'`), optionally caching, auto-downloading reference data, training on `train_data`/`train_labels`/`target_categories`, or overriding config fields via `**overrides` (trainable scorers remain untrained unless training data is supplied).
 
 ## Model Artifacts
 
 ### `weirdo.list_models`
 
-- `list_models(model_dir=None)` → List locally installed trained models
+- `list_models(model_dir=None)` → locally installed trained models
 
 ### `weirdo.load_model`
 
-- `load_model(name, model_dir=None)` → Load a local model by name
+- `load_model(name, model_dir=None)` → load local model by name
 
 ### `weirdo.save_model`
 
-- `save_model(scorer, name, model_dir=None, overwrite=False)` → Save a trained model
+- `save_model(scorer, name, model_dir=None, overwrite=False)` → save trained model
 
 ### `weirdo.list_pretrained_models`
 
-- `list_pretrained_models(model_dir=None)` → List built-in downloadable model descriptors
+- `list_pretrained_models(model_dir=None)` → built-in downloadable model descriptors
 
 ### `weirdo.download_pretrained_model`
 
-- `download_pretrained_model(name, model_dir=None, overwrite=False)` → Download/install a built-in pretrained model
+- `download_pretrained_model(name, model_dir=None, overwrite=False)` → download/install a built-in pretrained model
 
 ### `weirdo.download_model_from_url`
 
-- `download_model_from_url(name, url, model_dir=None, overwrite=False, expected_sha256=None)` → Download/install a model archive from direct URL
-
----
+- `download_model_from_url(name, url, model_dir=None, overwrite=False, expected_sha256=None)` → download/install model archive from URL
 
 ## Scorer Classes
 
@@ -216,21 +148,13 @@ class MLPScorer(TrainableScorer):
     )
 ```
 
-Parametric neural network scorer for category probabilities and foreignness. With binary
-multi-label targets (`loss='auto'`) it has one sigmoid output per label trained with binary
-cross-entropy.
-Set `whole_peptide=True` to extract one feature vector for each complete input
-instead of windowing longer sequences into `k`-mers.
+Parametric MLP scorer (one BCE sigmoid output per binary label with `loss='auto'`; set `whole_peptide=True` to featurize complete peptides without `k`-mer windowing):
 
-**Methods:**
-
-- `train(peptides, labels, target_categories=None, val_peptides=None, val_labels=None, cache_features=False, restore_best=True, ...)` → Train model
-- `score(peptides, aggregate='mean', combine='max')` → Foreignness scores in [0, 1]
-- `predict_proba(peptides, aggregate='mean')` → Category probabilities
-- `foreignness(peptides, aggregate='mean', combine='max')` → Pathogen-vs-self foreignness
-- `predict_dataframe(peptides, aggregate='mean', combine='max')` → Full DataFrame output
-
----
+- `train(peptides, labels, target_categories=None, val_peptides=None, val_labels=None, cache_features=False, restore_best=True, ...)`
+- `score(peptides, aggregate='mean', combine='max')` → scores in `[0, 1]`
+- `predict_proba(peptides, aggregate='mean')` → category probabilities
+- `foreignness(peptides, aggregate='mean', combine='max')` → pathogen-vs-self foreignness
+- `predict_dataframe(peptides, aggregate='mean', combine='max')` → full DataFrame
 
 ### `weirdo.scorers.SwissProtReference`
 
@@ -247,18 +171,7 @@ class SwissProtReference(StreamingReference):
     )
 ```
 
-Reference dataset from SwissProt protein database.
-
-**Methods:**
-
-- `load()` → Load data into memory
-- `contains(kmer)` → Check if k-mer exists
-- `get_frequency(kmer, default=0.0)` → Get k-mer presence (1.0 if present)
-- `get_categories()` → List available categories
-- `get_kmer_categories(kmer)` → Get category breakdown for k-mer
-- `iter_kmers()` → Iterate over all k-mers
-
----
+SwissProt k-mer reference: `load()`, `contains(kmer)`, `get_frequency(kmer, default=0.0)` (`1.0` if present), `get_categories()`, `get_kmer_categories(kmer)`, `iter_kmers()`.
 
 ## Configuration
 
@@ -275,19 +188,8 @@ class ScorerConfig:
     training_params: Dict[str, Any] = field(default_factory=dict)
 ```
 
-**Class Methods:**
-
-- `from_preset(name)` → Create from preset
-- `from_dict(data)` → Create from dictionary
-- `from_yaml(path)` → Load from YAML file
-- `from_json(path)` → Load from JSON file
-
-**Methods:**
-
-- `build(auto_load=True, train_data=None, train_labels=None, target_categories=None, **train_overrides)` → Build scorer from config
-- `to_dict()` → Convert to dictionary
-
----
+- Class methods: `from_preset(name)`, `from_dict(data)`, `from_yaml(path)`, `from_json(path)`
+- Methods: `build(auto_load=True, train_data=None, train_labels=None, target_categories=None, **train_overrides)`, `to_dict()`
 
 ## Registry
 
@@ -299,8 +201,6 @@ class MyScorer(BaseScorer):
     ...
 ```
 
-Decorator to register a custom scorer.
-
 ### `weirdo.scorers.register_reference`
 
 ```python
@@ -309,48 +209,20 @@ class MyReference(BaseReference):
     ...
 ```
 
-Decorator to register a custom reference.
-
 ### Other Registry Functions
 
-- `list_scorers()` → List registered scorer names
-- `list_references()` → List registered reference names
-- `create_scorer(name, **params)` → Create scorer by name
-- `create_reference(name, **params)` → Create reference by name
-
----
+- `list_scorers()`, `list_references()`, `create_scorer(name, **params)`, `create_reference(name, **params)`
 
 ## Base Classes
 
 ### `weirdo.scorers.BaseScorer`
 
-Abstract base class for all scorers.
-
-**Methods to implement:**
-
-- `fit(reference)` → Fit to reference data
-- `score(peptides)` → Score peptide(s)
-
-**Provided methods:**
-
-- `fit_score(reference, peptides)` → Convenience method
-- `get_params(deep=True)` → Get scorer parameters
-- `set_params(**params)` → Set scorer parameters
-- `is_fitted` → Property to check if fitted
+- Implement: `fit(reference)`, `score(peptides)`
+- Provided: `fit_score(reference, peptides)`, `get_params(deep=True)`, `set_params(**params)`, `is_fitted`
 
 ### `weirdo.scorers.BaseReference`
 
-Abstract base class for reference datasets.
-
-**Methods to implement:**
-
-- `load()` → Load data
-- `contains(kmer)` → Check k-mer existence
-- `get_frequency(kmer, default)` → Get k-mer presence (1.0 if present)
-- `get_categories()` → List categories
-- `iter_kmers()` → Iterate over k-mers
-
----
+- Implement: `load()`, `contains(kmer)`, `get_frequency(kmer, default)`, `get_categories()`, `iter_kmers()`
 
 ## Amino Acid Data
 
@@ -390,8 +262,6 @@ vectorizer = PeptideVectorizer(max_ngram=2, normalize_row=True)
 X = vectorizer.fit_transform(sequences)
 ```
 
----
-
 ## Data Management
 
 ### `weirdo.DataManager`
@@ -407,24 +277,9 @@ class DataManager:
     )
 ```
 
-Manages WEIRDO reference data. Datasets are built from UniProtKB/Swiss-Prot: `'swissprot-sequences'`
-downloads the taxonomic-division files from UniProt (with `datacache`) and writes the protein
-sequence table; `'swissprot-8mers'` builds the k-mer reference table from it. `uniprot_url` (or the
-`WEIRDO_UNIPROT_URL` environment variable) selects a mirror.
+Manages SwissProt reference datasets (`'swissprot-sequences'` fetched via `datacache` from UniProt divisions; `'swissprot-8mers'` built from it; `uniprot_url` / `WEIRDO_UNIPROT_URL` selects a mirror).
 
-**Methods:**
-
-- `download(name, force=False)` → Download from UniProt and build a dataset
-- `download_all()` → Build all datasets
-- `is_downloaded(name)` → Check if dataset exists
-- `get_data_path(name)` → Get path to dataset
-- `delete_download(name)` → Delete a dataset
-- `delete_all_downloads()` → Delete all datasets
-- `status()` → Get status dict
-- `print_status()` → Print human-readable status
-- `clear_all()` → Delete all datasets and the raw UniProt downloads
-
-**Example:**
+- Methods: `download(name, force=False)`, `download_all()`, `is_downloaded(name)`, `get_data_path(name)`, `delete_download(name)`, `delete_all_downloads()`, `status()`, `print_status()`, `clear_all()`
 
 ```python
 from weirdo import DataManager
@@ -434,8 +289,6 @@ dm.download('swissprot-8mers')
 dm.print_status()
 dm.clear_all()
 ```
-
----
 
 ### `weirdo.get_data_manager`
 
@@ -447,9 +300,7 @@ def get_data_manager(
 ) -> DataManager
 ```
 
-Get the default DataManager singleton instance.
-
----
+Returns the default `DataManager` singleton.
 
 ### `weirdo.ensure_data_available`
 
@@ -457,9 +308,7 @@ Get the default DataManager singleton instance.
 def ensure_data_available(auto_download: bool = False) -> Path
 ```
 
-Ensure reference data is available, optionally downloading.
-
----
+Ensures reference data exists, optionally downloading it.
 
 ### `weirdo.pmhc_weirdo_score`
 
@@ -468,42 +317,33 @@ pmhc_weirdo_score(peptides, mhcflurry_presentation_scores, netmhcpan_ba_ranks,
                   weirdo_weight=0.1, weirdo_scores=None, face_weight=0.1) -> pandas.DataFrame
 ```
 
-Rank-normalised mean of MHCflurry presentation and NetMHCpan BA rank against a
-frozen label-free reference, plus `weirdo_weight` times the centred rank of the
-packaged ensemble's `virus_foreign_like` head and `face_weight` times the centred
-rank of a self-relative TCR-face surprise. Weights of `0` disable a term
-(`weirdo_weight=0` needs no torch). The measured gain over the core is small; see
-the 2.5.0 changelog entry.
+Frozen rank-normalised combination of MHCflurry presentation and NetMHCpan BA rank, plus `weirdo_weight` × centred rank of the packaged ensemble's `virus_foreign_like` head (`weirdo_weight=0` needs no torch) and `face_weight` × centred rank of self-relative TCR-face surprise. Measured gain over the pMHC core is small; see the 2.5.0 changelog entry.
 
 ### `weirdo.evaluation_cohorts`
 
-`EVALUATION_COHORTS` and `cohort_status(root, with_checksums=False)` describe the
-T-cell evaluation datasets; see [Evaluation data sources](data-sources.md).
+`EVALUATION_COHORTS` and `cohort_status(root, with_checksums=False)` describe the T-cell evaluation datasets; see [Evaluation data sources](data-sources.md).
 
 ## UniProt Data and K-mer Tables
 
 ### `weirdo.uniprot`
 
-- `fetch_swissprot_divisions(download_dir, divisions=None, release=None, base_url=None, force=False, show_progress=False, timeout=60)` → `DownloadedRelease(version, base_url, paths, files)`: downloads the SwissProt taxonomic-division files of UniProt's current release with `datacache` into `download_dir/release-<version>/`, checking the sizes and MD5s UniProt lists; reuses cached files; falls back to the newest complete cached release (with a warning) when UniProt cannot be reached
-- `fetch_release(base_url=None)` → `UniProtRelease(version, files)`: UniProt's current release listing (`RELEASE.metalink`)
-- `iter_swissprot_sequences(path)` → iterator of `(entry name, sequence)` from a `.dat` or `.dat.gz` file
-- `build_sequence_table(division_paths, output_path)` → writes `identifier,sequence,category` rows and returns their number
-- `read_sequence_table(path_or_dataframe)` → DataFrame with those columns (also reads the older layout with an index column)
-- `SWISSPROT_DIVISIONS`, `UNIPROT_BASE_URL`
+- `fetch_swissprot_divisions(download_dir, divisions=None, release=None, base_url=None, force=False, show_progress=False, timeout=60)` → `DownloadedRelease(version, base_url, paths, files)` (verifies UniProt sizes/MD5s via `datacache` into `download_dir/release-<version>/`; falls back to newest complete cached release offline)
+- `fetch_release(base_url=None)` → `UniProtRelease(version, files)` (`RELEASE.metalink`)
+- `iter_swissprot_sequences(path)` → `(entry_name, sequence)` from `.dat`/`.dat.gz`
+- `build_sequence_table(division_paths, output_path)` → writes `identifier,sequence,category` rows, returns count
+- `read_sequence_table(path_or_dataframe)` → DataFrame (supports legacy index-column layout)
+- Constants: `SWISSPROT_DIVISIONS`, `UNIPROT_BASE_URL`
 
 ### `weirdo.kmer_table`
 
-- `build_kmer_table(sequences, output_path, k=8, categories=None, memory_passes=4)` → writes the reference table (`seq`, one `True`/`False` column per category, `label_count`; sorted by k-mer; only k-mers made of the 20 canonical residues) and returns the number of k-mers. Memory use is about `1/memory_passes` of the windows at a time.
-- `iter_kmer_masks(sequences, bits, k=8)` → unique packed k-mers with category bitmasks, in sorted order, a block at a time
-- `encode_residues`, `window_codes`, `unique_with_masks`, `decode_kmers`, `masks_to_matrix`: the packing primitives (five bits per residue, k up to 12)
+- `build_kmer_table(sequences, output_path, k=8, categories=None, memory_passes=4)` → writes sorted canonical-20 k-mer table (`seq`, boolean category columns, `label_count`) using ~`1/memory_passes` memory, returns k-mer count
+- `iter_kmer_masks(sequences, bits, k=8)` → streamed sorted packed k-mers with category bitmasks
+- Primitives (5 bits/residue, `k <= 12`): `encode_residues`, `window_codes`, `unique_with_masks`, `decode_kmers`, `masks_to_matrix`
 
 ### `weirdo.scorers.peptide_features`
 
-- `extract_features(peptide, k=8, use_dipeptides=True, positional=False)` → the definition of each feature for one peptide
-- `extract_features_batch(peptides, k=8, use_dipeptides=True, positional=False)` → the same features for many peptides at once (what training and prediction use)
+- `extract_features(peptide, k=8, use_dipeptides=True, positional=False)` / `extract_features_batch(peptides, ...)`
 - `get_feature_names(use_dipeptides=True, positional=False, k=8)`, `feature_count(...)`
-
----
 
 ## Command-Line Interface
 

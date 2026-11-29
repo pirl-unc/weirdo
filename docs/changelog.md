@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.9.3] - 2026-11-28
+
+### Changed
+
+- Tightened `docs/foreignness-choices-protocol.md`, `docs/api.md`,
+  `docs/peptide-content.md`, and `docs/viral-tcell-benchmark.md` into concise
+  bullets and tables while preserving all headings, anchors, public API
+  signatures, quantitative benchmark tables, and protocol specifications.
+
 ## [2.9.2] - 2026-11-27
 
 ### Changed
