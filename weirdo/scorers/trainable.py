@@ -6,7 +6,7 @@ Provides common infrastructure for training, saving, and loading models.
 import json
 from abc import abstractmethod
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Self, Sequence, Union
 
 
 from .base import BatchScorer
@@ -64,6 +64,7 @@ class TrainableScorer(BatchScorer):
         epochs: Optional[int] = None,
         learning_rate: Optional[float] = None,
         verbose: bool = True,
+        **kwargs: Any,
     ) -> 'TrainableScorer':
         """Train the model on labeled data.
 
@@ -140,7 +141,7 @@ class TrainableScorer(BatchScorer):
             json.dump(metadata, f, indent=2)
 
     @classmethod
-    def load(cls, path: Union[str, Path]) -> 'TrainableScorer':
+    def load(cls, path: Union[str, Path]) -> Self:
         """Load a trained model from disk.
 
         Parameters

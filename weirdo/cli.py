@@ -37,16 +37,14 @@ def _translate_sequence(sequence, alphabet):
 
 def _add_cache_root_arg(parser, *, suppress_default=False):
     """Add ``--cache-root`` / ``--data-dir`` to a data parser."""
-    kwargs = dict(
+    parser.add_argument(
+        '--cache-root',
+        '--data-dir',
         dest='cache_root',
         metavar='DIR',
+        default=argparse.SUPPRESS if suppress_default else None,
         help='Override Weirdo cache/data directory (alias: --data-dir)',
     )
-    if suppress_default:
-        kwargs['default'] = argparse.SUPPRESS
-    else:
-        kwargs['default'] = None
-    parser.add_argument('--cache-root', '--data-dir', **kwargs)
 
 
 def create_parser():
@@ -699,9 +697,10 @@ def cmd_score(args):
 
     try:
         scorer = load_model(args.model)
-        if getattr(scorer, 'target_categories', None):
+        predict_dataframe = getattr(scorer, 'predict_dataframe', None)
+        if getattr(scorer, 'target_categories', None) and predict_dataframe is not None:
             combine = getattr(args, 'combine', 'max')
-            df = scorer.predict_dataframe(args.peptides, combine=combine)
+            df = predict_dataframe(args.peptides, combine=combine)
             if csv_output:
                 print(df.to_csv(index=False), end='')
                 return 0

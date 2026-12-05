@@ -3,10 +3,13 @@
 Provides a plugin-style registration system for scorers and references.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Type
+from typing import Any, Callable, Dict, List, Optional, Type, TypeVar
 
 from .base import BaseScorer
 from .reference import BaseReference
+
+_ScorerT = TypeVar('_ScorerT', bound=BaseScorer)
+_ReferenceT = TypeVar('_ReferenceT', bound=BaseReference)
 
 
 class ScorerRegistry:
@@ -36,7 +39,7 @@ class ScorerRegistry:
         name: str,
         description: str = '',
         aliases: Optional[List[str]] = None
-    ) -> Callable[[Type[BaseScorer]], Type[BaseScorer]]:
+    ) -> Callable[[Type[_ScorerT]], Type[_ScorerT]]:
         """Decorator to register a scorer class.
 
         Parameters
@@ -61,7 +64,7 @@ class ScorerRegistry:
         """
         aliases = aliases or []
 
-        def decorator(cls: Type[BaseScorer]) -> Type[BaseScorer]:
+        def decorator(cls: Type[_ScorerT]) -> Type[_ScorerT]:
             entry = {
                 'class': cls,
                 'name': name,
@@ -80,7 +83,7 @@ class ScorerRegistry:
         name: str,
         description: str = '',
         aliases: Optional[List[str]] = None
-    ) -> Callable[[Type[BaseReference]], Type[BaseReference]]:
+    ) -> Callable[[Type[_ReferenceT]], Type[_ReferenceT]]:
         """Decorator to register a reference class.
 
         Parameters
@@ -99,7 +102,7 @@ class ScorerRegistry:
         """
         aliases = aliases or []
 
-        def decorator(cls: Type[BaseReference]) -> Type[BaseReference]:
+        def decorator(cls: Type[_ReferenceT]) -> Type[_ReferenceT]:
             entry = {
                 'class': cls,
                 'name': name,

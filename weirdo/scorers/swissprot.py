@@ -5,10 +5,13 @@ Loads pre-computed k-mer data from SwissProt protein database.
 
 import csv
 import os
-from typing import Dict, Iterator, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Set, Tuple
 
 from .reference import StreamingReference
 from .registry import register_reference
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 def _get_default_data_path(auto_download: bool = False) -> str:

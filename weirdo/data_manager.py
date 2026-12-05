@@ -24,8 +24,11 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    from .reference_proteomes import ReferenceProteome
 
 
 def resolve_data_dir(override: Optional[Union[str, Path]] = None):
@@ -52,7 +55,7 @@ DEFAULT_DATA_DIR = Path(os.environ.get('WEIRDO_DATA_DIR', Path.home() / '.weirdo
 
 # Fixed taxonomy datasets, built from the UniProt SwissProt taxonomic-division
 # files. Complete host reference proteomes are dynamic per-host downloads.
-DATASETS = {
+DATASETS: Dict[str, Dict[str, Any]] = {
     'swissprot-sequences': {
         'description': 'SwissProt protein sequences with their UniProt taxonomic division (~570k proteins)',
         'filename': 'swissprot-sequences.csv',
