@@ -39,7 +39,7 @@ def _reference() -> dict:
         return json.load(handle)
 
 
-def _rank(values: Sequence[float], key: str) -> np.ndarray:
+def _rank(values: Sequence[float] | np.ndarray, key: str) -> np.ndarray:
     """Rank in [0, 1] of ``values`` against the frozen reference table ``key``."""
     table = _reference()[key]
     array = np.asarray(list(values), dtype=float)
@@ -125,9 +125,10 @@ def pmhc_weirdo_score(
         raise ValueError("Presentation scores and BA ranks must have one value per peptide")
     if not (0.0 <= weirdo_weight <= 1.0 and 0.0 <= face_weight <= 1.0):
         raise ValueError("weirdo_weight and face_weight must be between 0 and 1")
+    weirdo_array: Optional[np.ndarray] = None
     if weirdo_scores is not None:
-        weirdo_scores = np.asarray(list(weirdo_scores), dtype=float)
-        if weirdo_scores.shape != (len(peptides),):
+        weirdo_array = np.asarray(list(weirdo_scores), dtype=float)
+        if weirdo_array.shape != (len(peptides),):
             raise ValueError("weirdo_scores must have one value per peptide")
     if not peptides:
         return pd.DataFrame(
@@ -147,9 +148,9 @@ def pmhc_weirdo_score(
     weirdo_rank = np.full(len(peptides), np.nan)
     score = core.copy()
     if weirdo_weight > 0:
-        if weirdo_scores is None:
-            weirdo_scores = _weirdo_head_scores(peptides)
-        weirdo_rank = _rank(weirdo_scores, "weirdo")
+        if weirdo_array is None:
+            weirdo_array = _weirdo_head_scores(peptides)
+        weirdo_rank = _rank(weirdo_array, "weirdo")
         score = core + weirdo_weight * (weirdo_rank - 0.5)
     face_rank = np.full(len(peptides), np.nan)
     if face_weight > 0:

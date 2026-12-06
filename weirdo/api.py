@@ -131,6 +131,18 @@ def create_scorer(
     return scorer
 
 
+def _score_with_aggregate(
+    scorer: BaseScorer,
+    peptides: Sequence[str],
+    aggregate: str,
+) -> np.ndarray:
+    score_fn: Any = scorer.score
+    try:
+        return score_fn(peptides, aggregate=aggregate)
+    except TypeError:
+        return scorer.score(peptides)
+
+
 def score_peptide(
     peptide: str,
     model: Optional[Union[str, BaseScorer]] = None,
@@ -183,10 +195,7 @@ def score_peptide(
             "train_labels=...)) or load a trained model before scoring."
         )
 
-    try:
-        scores = scorer.score([peptide], aggregate=aggregate)
-    except TypeError:
-        scores = scorer.score([peptide])
+    scores = _score_with_aggregate(scorer, [peptide], aggregate)
     return float(scores[0])
 
 
@@ -242,10 +251,7 @@ def score_peptides(
             "train_labels=...)) or load a trained model before scoring."
         )
 
-    try:
-        return scorer.score(peptides, aggregate=aggregate)
-    except TypeError:
-        return scorer.score(peptides)
+    return _score_with_aggregate(scorer, peptides, aggregate)
 
 
 def predict_categories(
@@ -321,7 +327,12 @@ def predict_categories(
 
     if isinstance(peptides, str):
         peptides = [peptides]
-    return scorer.predict_dataframe(
+    predict_dataframe = getattr(scorer, 'predict_dataframe', None)
+    if predict_dataframe is None:
+        raise ValueError(
+            "predict_categories needs a model implementing predict_dataframe()."
+        )
+    return predict_dataframe(
         list(peptides),
         pathogen_categories=pathogen_categories,
         self_categories=self_categories,
@@ -370,6 +381,12 @@ def predict_peptide_content(
             "score_policy cannot be combined with self_categories or microbial_categories"
         )
     resolved_policy = None
+    resolved_self_categories: Sequence[str] = (
+        self_categories if self_categories is not None else ("mammals",)
+    )
+    resolved_microbial_categories: Sequence[str] = (
+        microbial_categories if microbial_categories is not None else MICROBIAL_CATEGORIES
+    )
     if not custom_categories:
         resolved_policy = get_score_policy(
             score_policy or DEFAULT_PEPTIDE_CONTENT_SCORE_POLICY
@@ -379,11 +396,6 @@ def predict_peptide_content(
                 f"Score policy {resolved_policy.policy_id!r} is for "
                 f"{resolved_policy.model_id!r}, not {DEFAULT_PEPTIDE_CONTENT_MODEL!r}"
             )
-    else:
-        if self_categories is None:
-            self_categories = ("mammals",)
-        if microbial_categories is None:
-            microbial_categories = MICROBIAL_CATEGORIES
 
     if isinstance(peptides, str):
         peptides = [peptides]
@@ -408,7 +420,12 @@ def predict_peptide_content(
             "predict_peptide_content needs a model trained with target_categories."
         )
 
-    probabilities = np.asarray(scorer.predict_proba(peptides), dtype=float)
+    predict_proba = getattr(scorer, 'predict_proba', None)
+    if predict_proba is None:
+        raise ValueError(
+            "predict_peptide_content needs a model implementing predict_proba()."
+        )
+    probabilities = np.asarray(predict_proba(peptides), dtype=float)
     if resolved_policy is not None:
         summary = apply_score_policy(
             probabilities,
@@ -424,8 +441,8 @@ def predict_peptide_content(
         summary = summarize_peptide_content(
             probabilities,
             categories,
-            self_categories=self_categories,
-            microbial_categories=microbial_categories,
+            self_categories=resolved_self_categories,
+            microbial_categories=resolved_microbial_categories,
         )
         microbial_like = summary["microbial_like"]
         self_like = summary["self_like"]
@@ -436,8 +453,8 @@ def predict_peptide_content(
             "model_id": DEFAULT_PEPTIDE_CONTENT_MODEL,
             "host_taxon_id": None,
             "host_name": "Unspecified custom host",
-            "source_categories": list(microbial_categories),
-            "self_categories": list(self_categories),
+            "source_categories": list(resolved_microbial_categories),
+            "self_categories": list(resolved_self_categories),
             "category_combiner": "max",
             "formula": "source_times_one_minus_self",
             "output_name": "microbial_foreign_like",

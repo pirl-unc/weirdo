@@ -3,6 +3,7 @@
 Provides dataclass-based configuration with preset support.
 """
 
+import importlib
 import json
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
@@ -93,7 +94,7 @@ class ScorerConfig:
             Configuration instance.
         """
         try:
-            import yaml
+            yaml = importlib.import_module("yaml")
         except ImportError:
             raise ImportError("PyYAML is required for YAML config files")
 

@@ -9,9 +9,12 @@ import tarfile
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from datacache import FileValidationError, fetch_file
+
+if TYPE_CHECKING:
+    from .scorers.trainable import TrainableScorer
 
 # Default model storage directory
 DEFAULT_MODEL_DIR = Path.home() / '.weirdo' / 'models'

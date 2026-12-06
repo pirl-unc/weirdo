@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -143,7 +144,7 @@ def standard_peptide_content_scores(
 
 
 def _masked_pool(values, mask):
-    import torch
+    torch = importlib.import_module("torch")
 
     weights = mask.unsqueeze(-1).to(values.dtype)
     mean = (values * weights).sum(dim=1) / weights.sum(dim=1).clamp_min(1.0)
@@ -153,7 +154,7 @@ def _masked_pool(values, mask):
 
 
 def _encode_peptides(peptides: list[str], max_length: int = 15):
-    import torch
+    torch = importlib.import_module("torch")
 
     alphabet = "ACDEFGHIKLMNPQRSTVWY"
     indices = {amino_acid: index + 1 for index, amino_acid in enumerate(alphabet)}
@@ -182,8 +183,8 @@ def _sigmoid(values: np.ndarray) -> np.ndarray:
 
 
 def _build_torch_model(architecture: str, n_outputs: int, config: dict[str, Any], model_dir: Path):
-    import torch
-    from torch import nn
+    torch = importlib.import_module("torch")
+    nn = importlib.import_module("torch.nn")
 
     if architecture == "cnn":
         class CNN(nn.Module):
@@ -237,7 +238,10 @@ def _build_torch_model(architecture: str, n_outputs: int, config: dict[str, Any]
         return Transformer(), None
 
     if architecture in ("esm_frozen", "esm_finetune"):
-        from transformers import AutoConfig, AutoModel, AutoTokenizer
+        transformers = importlib.import_module("transformers")
+        AutoConfig = transformers.AutoConfig
+        AutoModel = transformers.AutoModel
+        AutoTokenizer = transformers.AutoTokenizer
 
         tokenizer = AutoTokenizer.from_pretrained(model_dir / "tokenizer")
         encoder_config = AutoConfig.from_pretrained(model_dir / "encoder_config")
@@ -280,7 +284,7 @@ class TorchPeptideContentModel:
     model_dir: Path
 
     def predict_proba(self, peptides: Iterable[str]) -> np.ndarray:
-        import torch
+        torch = importlib.import_module("torch")
 
         peptides = list(peptides)
         invalid = [peptide for peptide in peptides if not 8 <= len(peptide) <= 15]
@@ -472,7 +476,7 @@ def load_peptide_content_model(
         return _load_stacked_model(
             candidate, config, device=device, batch_size=batch_size
         )
-    import torch
+    torch = importlib.import_module("torch")
 
     selected_device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     torch_model, tokenizer = _build_torch_model(architecture, len(categories), config, candidate)

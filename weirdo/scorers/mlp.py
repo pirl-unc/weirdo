@@ -7,16 +7,20 @@ statistics.
 
 import copy
 import hashlib
+import importlib
 import pickle
 import time
 import warnings
 import zipfile
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from sklearn.neural_network import MLPClassifier, MLPRegressor
 from sklearn.preprocessing import StandardScaler
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 from .trainable import TrainableScorer
 from .registry import register_scorer
@@ -269,17 +273,23 @@ class MLPScorer(TrainableScorer):
 
     def _partial_fit_batch(self, X_scaled: np.ndarray, y_batch: np.ndarray) -> None:
         """One incremental optimizer step on a scaled feature batch."""
-        y_fit = y_batch.ravel() if (y_batch.ndim == 2 and y_batch.shape[1] == 1) else y_batch
-        if self._is_logistic:
+        model = self._model
+        if not isinstance(model, (MLPClassifier, MLPRegressor)):
+            raise RuntimeError("Model must be an initialized scikit-learn MLP for training.")
+        if y_batch.ndim == 2 and y_batch.shape[1] == 1:
+            y_fit: np.ndarray = y_batch.ravel()
+        else:
+            y_fit = y_batch
+        if isinstance(model, MLPClassifier):
             if not np.isin(y_fit, (0.0, 1.0)).all():
                 raise ValueError(
                     "Cross-entropy training needs binary 0/1 labels; pass "
                     "loss='squared' for continuous targets."
                 )
             classes = np.arange(y_fit.shape[1]) if y_fit.ndim == 2 else np.array([0.0, 1.0])
-            self._model.partial_fit(X_scaled, y_fit, classes=classes)
+            model.partial_fit(X_scaled, y_fit, classes=classes)
         else:
-            self._model.partial_fit(X_scaled, y_fit)
+            model.partial_fit(X_scaled, y_fit)
 
     def _batch_loss(self) -> float:
         """Loss of the last optimizer step, averaged over samples and labels.
@@ -288,19 +298,25 @@ class MLPScorer(TrainableScorer):
         outputs; dividing by their number puts it on the scale of the validation
         log loss.
         """
-        loss = float(self._model.loss_)
-        if isinstance(self._model, MLPClassifier):
-            loss /= max(int(self._model.n_outputs_), 1)
+        model = self._model
+        if not isinstance(model, (MLPClassifier, MLPRegressor)):
+            raise RuntimeError("Model must be an initialized scikit-learn MLP.")
+        loss = float(model.loss_)
+        if isinstance(model, MLPClassifier):
+            loss /= max(int(model.n_outputs_), 1)
         return loss
 
     def _model_outputs(self, X_scaled: np.ndarray) -> np.ndarray:
         """Network outputs: probabilities for sigmoid heads, raw scores otherwise."""
-        if self._is_logistic:
-            outputs = np.asarray(self._model.predict_proba(X_scaled), dtype=np.float32)
-            if isinstance(self._model, MLPClassifier) and self._model.n_outputs_ == 1:
+        model = self._model
+        if model is None:
+            raise RuntimeError("Model is not initialized. Train or load a model first.")
+        if isinstance(model, (MLPClassifier, _NumpyMLP)):
+            outputs = np.asarray(model.predict_proba(X_scaled), dtype=np.float32)
+            if isinstance(model, MLPClassifier) and model.n_outputs_ == 1:
                 outputs = outputs[:, 1:2]  # scikit-learn returns [P(0), P(1)] for one label
             return outputs
-        return np.asarray(self._model.predict(X_scaled), dtype=np.float32)
+        return np.asarray(model.predict(X_scaled), dtype=np.float32)
 
     def _extract_matrix(self, peptides: Sequence[str], chunk_size: int = 65536) -> np.ndarray:
         """Feature matrix for ``peptides``.
@@ -325,8 +341,11 @@ class MLPScorer(TrainableScorer):
 
     def _scale_in_place(self, features: np.ndarray, chunk_rows: int = 262144) -> None:
         """Standardize ``features`` with the fitted scaler without making a copy."""
-        mean = np.asarray(self._scaler.mean_, dtype=np.float32)
-        scale = np.asarray(self._scaler.scale_, dtype=np.float32)
+        scaler = self._scaler
+        if scaler is None:
+            raise RuntimeError("Scaler is not initialized. Train or load a model first.")
+        mean = np.asarray(scaler.mean_, dtype=np.float32)
+        scale = np.asarray(scaler.scale_, dtype=np.float32)
         for start in range(0, len(features), chunk_rows):
             block = features[start:start + chunk_rows]
             block -= mean
@@ -347,10 +366,16 @@ class MLPScorer(TrainableScorer):
             yield X_scaled[index], np.asarray(labels[index], dtype=np.float32)
 
     def _snapshot_weights(self) -> Tuple[List[np.ndarray], List[np.ndarray]]:
-        return copy.deepcopy(self._model.coefs_), copy.deepcopy(self._model.intercepts_)
+        model = self._model
+        if model is None:
+            raise RuntimeError("Model is not initialized.")
+        return copy.deepcopy(model.coefs_), copy.deepcopy(model.intercepts_)
 
     def _restore_weights(self, snapshot: Tuple[List[np.ndarray], List[np.ndarray]]) -> None:
-        self._model.coefs_, self._model.intercepts_ = snapshot
+        model = self._model
+        if model is None:
+            raise RuntimeError("Model is not initialized.")
+        model.coefs_, model.intercepts_ = snapshot
 
     def _feature_signature(self) -> str:
         """Short hash of the ordered feature names the network was trained on."""
@@ -1149,7 +1174,7 @@ class MLPScorer(TrainableScorer):
         save_path : Path
             Path where plot was saved.
         """
-        import matplotlib.pyplot as plt
+        plt = importlib.import_module("matplotlib.pyplot")
 
         if not self._is_trained or self._model is None:
             raise RuntimeError("Model must be trained before saving loss plot.")
@@ -1157,6 +1182,8 @@ class MLPScorer(TrainableScorer):
         # Determine save path
         if path is True:
             save_path = Path('loss_curve.png')
+        elif isinstance(path, bool):
+            raise ValueError("path cannot be False when saving loss plot.")
         else:
             save_path = Path(path)
 
@@ -1296,7 +1323,7 @@ class MLPScorer(TrainableScorer):
         so these values are *not* calibrated probabilities. A warning is issued
         for such multi-output models.
         """
-        if not self._is_trained:
+        if not self._is_trained or self._model is None:
             raise RuntimeError("Model must be trained before prediction.")
         if aggregate not in ('mean', 'max', 'min'):
             raise ValueError(f"Unknown aggregate method: {aggregate}")
@@ -1588,18 +1615,22 @@ class MLPScorer(TrainableScorer):
         internals. Least-squares models keep the legacy pickle format.
         """
         if self._is_logistic:
-            arrays: Dict[str, np.ndarray] = {
+            model = self._model
+            scaler = self._scaler
+            if model is None or scaler is None:
+                raise RuntimeError("Model must be trained before saving.")
+            arrays: Dict[str, Any] = {
                 'format_version': np.array(1),
-                'activation': np.array(self._model.activation),
-                'n_layers': np.array(len(self._model.coefs_)),
+                'activation': np.array(model.activation),
+                'n_layers': np.array(len(model.coefs_)),
                 'has_categories': np.array(self._target_categories is not None),
                 'target_categories': np.array(self._target_categories or [], dtype=str),
-                'scaler_mean': np.asarray(self._scaler.mean_, dtype=np.float32),
-                'scaler_scale': np.asarray(self._scaler.scale_, dtype=np.float32),
+                'scaler_mean': np.asarray(scaler.mean_, dtype=np.float32),
+                'scaler_scale': np.asarray(scaler.scale_, dtype=np.float32),
                 'feature_signature': np.array(self._feature_signature()),
             }
             for index, (weights, bias) in enumerate(
-                zip(self._model.coefs_, self._model.intercepts_)
+                zip(model.coefs_, model.intercepts_)
             ):
                 arrays[f'coef_{index}'] = np.asarray(weights, dtype=np.float32)
                 arrays[f'intercept_{index}'] = np.asarray(bias, dtype=np.float32)

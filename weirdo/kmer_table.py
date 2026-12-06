@@ -12,9 +12,12 @@ and sorting integers sorts the k-mers alphabetically.
 import os
 import time
 from pathlib import Path
-from typing import Callable, Iterator, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 from .uniprot import SWISSPROT_DIVISIONS
 
@@ -209,7 +212,7 @@ def iter_kmer_masks(
 
 
 def build_kmer_table(
-    sequences: Union[str, os.PathLike, "object"],
+    sequences: Union[str, os.PathLike, "pd.DataFrame"],
     output_path: Union[str, os.PathLike],
     k: int = 8,
     categories: Optional[Sequence[str]] = None,
@@ -252,7 +255,7 @@ def build_kmer_table(
     if len(categories) > 16:
         raise ValueError("at most 16 categories are supported")
     log = progress or (lambda message: None)
-    frame = read_sequence_table(sequences) if not hasattr(sequences, "columns") else sequences
+    frame = read_sequence_table(sequences) if isinstance(sequences, (str, os.PathLike)) else sequences
     unknown = sorted(set(frame["category"]) - set(categories))
     if unknown:
         raise ValueError(f"Sequences have categories that are not in `categories`: {unknown}")
