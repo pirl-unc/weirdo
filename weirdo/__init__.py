@@ -104,7 +104,7 @@ from .scorers import (
 # ML scorer
 from .scorers import MLPScorer
 
-__version__ = "2.9.5"
+__version__ = "2.9.6"
 
 __all__ = [
     "pmhc_weirdo_score",
@@ -150,7 +150,6 @@ __all__ = [
     "fetch_reference_proteome",
     "iter_fasta_sequences",
     # High-level scoring API
-    "pmhc_weirdo_score",
     "face_surprise",
     "score_peptide",
     "score_peptides",
