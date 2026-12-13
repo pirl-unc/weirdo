@@ -134,8 +134,8 @@ class TrainableScorer(BatchScorer):
 
         # Save metadata
         metadata = {
-            'training_history': self._training_history,
             **self._metadata,
+            'training_history': self._training_history,
         }
         with open(path / 'metadata.json', 'w') as f:
             json.dump(metadata, f, indent=2)
@@ -172,7 +172,7 @@ class TrainableScorer(BatchScorer):
         if (path / 'metadata.json').exists():
             with open(path / 'metadata.json', 'r') as f:
                 metadata = json.load(f)
-            instance._training_history = metadata.get('training_history', [])
+            instance._training_history = metadata.pop('training_history', [])
             instance._metadata = metadata
 
         return instance
@@ -198,21 +198,3 @@ class TrainableScorer(BatchScorer):
             # Pad short peptides
             peptide = peptide + 'X' * (k - len(peptide))
         return [peptide[i:i+k] for i in range(len(peptide) - k + 1)]
-
-    def _peptide_to_indices(self, peptide: str) -> List[List[int]]:
-        """Convert peptide to list of k-mer amino acid indices.
-
-        Returns list of k-mers, each as list of AA indices (0-20).
-        """
-        AA_TO_IDX = {
-            'A': 0, 'C': 1, 'D': 2, 'E': 3, 'F': 4,
-            'G': 5, 'H': 6, 'I': 7, 'K': 8, 'L': 9,
-            'M': 10, 'N': 11, 'P': 12, 'Q': 13, 'R': 14,
-            'S': 15, 'T': 16, 'V': 17, 'W': 18, 'Y': 19,
-            'X': 20,  # Unknown/padding
-        }
-        kmers = self._extract_kmers(peptide)
-        return [
-            [AA_TO_IDX.get(aa, 20) for aa in kmer]
-            for kmer in kmers
-        ]

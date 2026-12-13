@@ -409,6 +409,11 @@ class TestMLPScorer:
             assert loaded.is_trained
             assert loaded.k == 8
 
+            # History from the loaded file must not override a later run.
+            loaded._training_history = [{"loss": 0.25}]
+            loaded.save(path)
+            assert MLPScorer.load(path).training_history == loaded.training_history
+
             # Check scores are similar
             original_scores = scorer.score(['MTMDKSEL'])
             loaded_scores = loaded.score(['MTMDKSEL'])
