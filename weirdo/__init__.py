@@ -104,7 +104,7 @@ from .scorers import (
 # ML scorer
 from .scorers import MLPScorer
 
-__version__ = "2.9.6"
+__version__ = "2.9.7"
 
 __all__ = [
     "pmhc_weirdo_score",
